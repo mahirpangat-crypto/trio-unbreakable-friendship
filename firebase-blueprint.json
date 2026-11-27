@@ -1,0 +1,178 @@
+{
+  "entities": {
+    "MemberInbox": {
+      "title": "MemberInbox",
+      "description": "Verified TRIO member inbox ownership record linking Mahir, Shisna, or Fidha to an authenticated Firebase user UID.",
+      "type": "object",
+      "properties": {
+        "memberId": {
+          "type": "string",
+          "enum": ["mahir", "shisna", "fidha"],
+          "description": "Canonical TRIO member identifier."
+        },
+        "displayName": {
+          "type": "string",
+          "enum": ["Mahir", "Shisna", "Fidha"],
+          "description": "Display name for the TRIO member."
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Authenticated Firebase Auth UID that owns this private inbox."
+        },
+        "ownerDisplayName": {
+          "type": "string",
+          "description": "Display name of the authenticated inbox owner."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when inbox was claimed (clients submit FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when inbox was last updated (clients submit FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "memberId",
+        "displayName",
+        "ownerUid",
+        "ownerDisplayName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SecretMessage": {
+      "title": "SecretMessage",
+      "description": "Real-time secret message sent to a TRIO member (Mahir, Shisna, Fidha) or Everyone, protected by recipient ownership.",
+      "type": "object",
+      "properties": {
+        "senderUid": {
+          "type": "string",
+          "description": "Authenticated Firebase Auth UID of the sender."
+        },
+        "senderDisplayName": {
+          "type": "string",
+          "description": "Publicly shown sender label ('Anonymous' when anonymous is true, or the sender's chosen name)."
+        },
+        "anonymous": {
+          "type": "boolean",
+          "description": "Whether the sender chose to send anonymously."
+        },
+        "recipientId": {
+          "type": "string",
+          "enum": ["mahir", "shisna", "fidha", "everyone"],
+          "description": "Target recipient slot."
+        },
+        "body": {
+          "type": "string",
+          "description": "Secret message text content including emojis (1 to 500 chars)."
+        },
+        "moodTag": {
+          "type": "string",
+          "description": "Optional emoji/vibe tag chosen by the sender."
+        },
+        "recipientOwnerUids": {
+          "type": "array",
+          "description": "Verified inbox owner UIDs authorized to read this message in their private inbox."
+        },
+        "pendingTargetIds": {
+          "type": "array",
+          "description": "Member IDs that had not yet claimed their inbox when this message was sent."
+        },
+        "readByUids": {
+          "type": "array",
+          "description": "Owner UIDs who have marked this message as read."
+        },
+        "deletedByUids": {
+          "type": "array",
+          "description": "Owner UIDs who have dismissed or deleted this message from their inbox."
+        },
+        "reportedByUids": {
+          "type": "array",
+          "description": "Owner UIDs who have reported this message."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when message was sent (clients submit FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last update (clients submit FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "senderUid",
+        "senderDisplayName",
+        "anonymous",
+        "recipientId",
+        "body",
+        "recipientOwnerUids",
+        "pendingTargetIds",
+        "readByUids",
+        "deletedByUids",
+        "reportedByUids",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MessageReport": {
+      "title": "MessageReport",
+      "description": "Moderation report submitted by an inbox owner for an inappropriate secret message.",
+      "type": "object",
+      "properties": {
+        "messageId": {
+          "type": "string",
+          "description": "Document ID of the reported SecretMessage."
+        },
+        "reporterUid": {
+          "type": "string",
+          "description": "Authenticated Firebase Auth UID of the reporting inbox owner."
+        },
+        "recipientId": {
+          "type": "string",
+          "enum": ["mahir", "shisna", "fidha", "everyone"],
+          "description": "Recipient slot of the reported message."
+        },
+        "reason": {
+          "type": "string",
+          "enum": ["harassment", "spam", "inappropriate", "other"],
+          "description": "Selected report category."
+        },
+        "details": {
+          "type": "string",
+          "description": "Optional additional context provided by the reporter."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when report was submitted (clients submit FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "messageId",
+        "reporterUid",
+        "recipientId",
+        "reason",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/member_inboxes/{memberId}": {
+      "schema": { "$ref": "#/entities/MemberInbox" },
+      "description": "Maps each TRIO member slot (mahir, shisna, fidha) to its verified Google-authenticated inbox owner."
+    },
+    "/secret_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SecretMessage" },
+      "description": "Stores real-time secret messages visible only to verified recipient owners (and sender for pending delivery sync)."
+    },
+    "/message_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/MessageReport" },
+      "description": "Immutable moderation reports filed by inbox owners."
+    }
+  }
+}

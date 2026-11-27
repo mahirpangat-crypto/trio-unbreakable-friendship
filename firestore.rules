@@ -1,0 +1,212 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidMemberId(id) {
+      return id in ['mahir', 'shisna', 'fidha'];
+    }
+
+    function isValidRecipientId(id) {
+      return id in ['mahir', 'shisna', 'fidha', 'everyone'];
+    }
+
+    function isValidReportReason(reason) {
+      return reason in ['harassment', 'spam', 'inappropriate', 'other'];
+    }
+
+    function isBoundedUidList(listVal) {
+      return listVal is list &&
+             listVal.size() <= 3 &&
+             (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() >= 1 && listVal[0].size() <= 128));
+    }
+
+    function isValidMemberInbox(data) {
+      return data.memberId is string &&
+             isValidMemberId(data.memberId) &&
+             data.displayName is string &&
+             data.displayName in ['Mahir', 'Shisna', 'Fidha'] &&
+             data.ownerUid is string &&
+             data.ownerUid.size() >= 1 &&
+             data.ownerUid.size() <= 128 &&
+             data.ownerDisplayName is string &&
+             data.ownerDisplayName.size() >= 1 &&
+             data.ownerDisplayName.size() <= 60 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidSecretMessage(data) {
+      return data.senderUid is string &&
+             data.senderUid.size() >= 1 &&
+             data.senderUid.size() <= 128 &&
+             data.senderDisplayName is string &&
+             data.senderDisplayName.size() >= 1 &&
+             data.senderDisplayName.size() <= 60 &&
+             data.anonymous is bool &&
+             data.recipientId is string &&
+             isValidRecipientId(data.recipientId) &&
+             data.body is string &&
+             data.body.size() >= 1 &&
+             data.body.size() <= 500 &&
+             (!('moodTag' in data) || (data.moodTag is string && data.moodTag.size() >= 1 && data.moodTag.size() <= 16)) &&
+             isBoundedUidList(data.recipientOwnerUids) &&
+             isBoundedUidList(data.pendingTargetIds) &&
+             isBoundedUidList(data.readByUids) &&
+             isBoundedUidList(data.deletedByUids) &&
+             isBoundedUidList(data.reportedByUids) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidMessageReport(data) {
+      return isValidId(data.messageId) &&
+             data.reporterUid is string &&
+             data.reporterUid.size() >= 1 &&
+             data.reporterUid.size() <= 128 &&
+             data.recipientId is string &&
+             isValidRecipientId(data.recipientId) &&
+             data.reason is string &&
+             isValidReportReason(data.reason) &&
+             (!('details' in data) || (data.details is string && data.details.size() <= 300)) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time;
+    }
+
+    function isRecipientInboxAction() {
+      return request.auth.uid in existing().recipientOwnerUids &&
+             incoming().senderUid == existing().senderUid &&
+             incoming().senderDisplayName == existing().senderDisplayName &&
+             incoming().anonymous == existing().anonymous &&
+             incoming().recipientId == existing().recipientId &&
+             incoming().body == existing().body &&
+             incoming().recipientOwnerUids == existing().recipientOwnerUids &&
+             incoming().pendingTargetIds == existing().pendingTargetIds &&
+             incoming().createdAt == existing().createdAt &&
+             incoming().diff(existing()).affectedKeys().hasOnly(['readByUids', 'deletedByUids', 'reportedByUids', 'updatedAt']);
+    }
+
+    function isPendingDeliverySyncAction() {
+      return existing().senderUid == request.auth.uid &&
+             existing().pendingTargetIds.size() > 0 &&
+             incoming().senderUid == existing().senderUid &&
+             incoming().senderDisplayName == existing().senderDisplayName &&
+             incoming().anonymous == existing().anonymous &&
+             incoming().recipientId == existing().recipientId &&
+             incoming().body == existing().body &&
+             incoming().readByUids == existing().readByUids &&
+             incoming().deletedByUids == existing().deletedByUids &&
+             incoming().reportedByUids == existing().reportedByUids &&
+             incoming().createdAt == existing().createdAt &&
+             incoming().diff(existing()).affectedKeys().hasOnly(['recipientOwnerUids', 'pendingTargetIds', 'updatedAt']);
+    }
+
+    // 1. TRIO Member Inboxes (Mahir, Shisna, Fidha)
+    match /member_inboxes/{memberId} {
+      allow get: if isSignedIn() && isValidMemberId(memberId);
+      allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+                       isValidMemberId(memberId) &&
+                       incoming().memberId == memberId &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().keys().hasAll(['memberId', 'displayName', 'ownerUid', 'ownerDisplayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['memberId', 'displayName', 'ownerUid', 'ownerDisplayName', 'createdAt', 'updatedAt']) &&
+                       isValidMemberInbox(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidMemberId(memberId) &&
+                       existing().ownerUid == request.auth.uid &&
+                       incoming().memberId == existing().memberId &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().displayName == existing().displayName &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().keys().hasOnly(['memberId', 'displayName', 'ownerUid', 'ownerDisplayName', 'createdAt', 'updatedAt']) &&
+                       isValidMemberInbox(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['ownerDisplayName', 'updatedAt']);
+
+      allow delete: if isSignedIn() &&
+                       isValidMemberId(memberId) &&
+                       existing().ownerUid == request.auth.uid;
+    }
+
+    // 2. Secret Messages
+    match /secret_messages/{messageId} {
+      allow get, list: if isSignedIn() && (
+        request.auth.uid in resource.data.recipientOwnerUids ||
+        resource.data.senderUid == request.auth.uid
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(messageId) &&
+                       incoming().senderUid == request.auth.uid &&
+                       incoming().readByUids.size() == 0 &&
+                       incoming().deletedByUids.size() == 0 &&
+                       incoming().reportedByUids.size() == 0 &&
+                       incoming().keys().hasAll([
+                         'senderUid', 'senderDisplayName', 'anonymous', 'recipientId',
+                         'body', 'recipientOwnerUids', 'pendingTargetIds',
+                         'readByUids', 'deletedByUids', 'reportedByUids',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'senderUid', 'senderDisplayName', 'anonymous', 'recipientId',
+                         'body', 'moodTag', 'recipientOwnerUids', 'pendingTargetIds',
+                         'readByUids', 'deletedByUids', 'reportedByUids',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidSecretMessage(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(messageId) &&
+                       isValidSecretMessage(incoming()) && (
+                         isRecipientInboxAction() ||
+                         isPendingDeliverySyncAction()
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(messageId) && (
+                         (existing().recipientId != 'everyone' && request.auth.uid in existing().recipientOwnerUids) ||
+                         existing().senderUid == request.auth.uid
+                       );
+    }
+
+    // 3. Message Reports
+    match /message_reports/{reportId} {
+      allow get, list: if isSignedIn() && resource.data.reporterUid == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       incoming().reporterUid == request.auth.uid &&
+                       exists(/databases/$(database)/documents/secret_messages/$(incoming().messageId)) &&
+                       incoming().keys().hasAll(['messageId', 'reporterUid', 'recipientId', 'reason', 'createdAt']) &&
+                       incoming().keys().hasOnly(['messageId', 'reporterUid', 'recipientId', 'reason', 'details', 'createdAt']) &&
+                       isValidMessageReport(incoming());
+
+      allow update, delete: if false;
+    }
+  }
+}

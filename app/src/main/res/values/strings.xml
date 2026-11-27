@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">Trio Secrets</string>
+    <string name="trio_brand_title">TRIO</string>
+    <string name="trio_subtitle">Mahir • Shisna • Fidha</string>
+    <string name="send_secret_cta">Send a Secret Message 💌</string>
+    <string name="notification_channel_name">Secret Messages</string>
+    <string name="notification_channel_description">Real-time alerts when a new secret message lands in your TRIO inbox.</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="sign_out">Sign out</string>
+    <string name="anonymous_sender">Anonymous</string>
+    <string name="cd_trio_hero">TRIO luminous liquid glass artwork</string>
+    <string name="cd_member_avatar">Member avatar crest</string>
+    <string name="cd_envelope_seal">3D glass envelope wax heart seal</string>
+    <string name="cd_back">Navigate back</string>
+</resources>
